@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Chat</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        #chat { border: 1px solid #ccc; padding: 10px; height: 300px; overflow-y: scroll; margin-bottom: 10px; }
+        #messageInput { width: 70%; padding: 5px; }
+        button { padding: 5px 10px; }
+        .message { margin: 5px 0; }
+        .system { color: #666; font-style: italic; }
+        .user { color: #007bff; }
+    </style>
+</head>
+<body>
+    <h1>WebSocket Chat</h1>
+    <div id="chat"></div>
+    <input type="text" id="messageInput" placeholder="Введите сообщение...">
+    <button onclick="sendMessage()">Отправить</button>
+    <div>Подключения: <span id="connectionCount">0</span></div>
+
+    <script>
+        let ws;
+        let userId;
+
+        function connect() {
+            ws = new WebSocket('ws://localhost:8080');
+
+            ws.onopen = function() {
+                addMessage('system', 'Подключено к серверу');
+            };
+
+            ws.onmessage = function(event) {
+                const message = JSON.parse(event.data);
+                handleWebSocketMessage(message);
+            };
+
+            ws.onclose = function() {
+                addMessage('system', 'Соединение закрыто');
+                setTimeout(connect, 3000); // Переподключение через 3 секунды
+            };
+
+            ws.onerror = function(error) {
+                console.error('WebSocket ошибка:', error);
+            };
+        }
+
+        function handleWebSocketMessage(message) {
+            switch (message.type) {
+                case 'welcome':
+                    userId = message.data.yourId;
+                    document.getElementById('connectionCount').textContent = message.data.connections;
+                    addMessage('system', message.data.message);
+                    break;
+                
+                case 'chat_message':
+                    const senderClass = message.data.userId === userId ? 'my-message' : 'user-message';
+                    addMessage(senderClass, `Пользователь ${message.data.userId}: ${message.data.text}`);
+                    break;
+                
+                case 'user_joined':
+                    document.getElementById('connectionCount').textContent = message.data.connections;
+                    addMessage('system', `Пользователь ${message.data.userId} присоединился`);
+                    break;
+                
+                case 'user_left':
+                    document.getElementById('connectionCount').textContent = message.data.connections;
+                    addMessage('system', `Пользователь ${message.data.userId} вышел`);
+                    break;
+                
+                case 'pong':
+                    console.log('Получен pong');
+                    break;
+                
+                default:
+                    console.log('Неизвестное сообщение:', message);
+            }
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+            
+            if (text && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    type: 'chat_message',
+                    data: { text: text }
+                }));
+                input.value = '';
+            }
+        }
+
+        function addMessage(className, text) {
+            const chat = document.getElementById('chat');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${className}`;
+            messageDiv.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+            chat.appendChild(messageDiv);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        // Обработка нажатия Enter
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Запуск соединения
+        connect();
+    </script>
+</body>
+</html>
